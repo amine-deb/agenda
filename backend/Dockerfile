@@ -38,6 +38,7 @@ RUN apk --no-cache add \
         tzdata \
         wget \
         curl \
+        npm \
         netcat-openbsd
 
 # ── Copy compiled binary ──────────────────────────────────────

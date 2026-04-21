@@ -2,7 +2,7 @@
 
 DOCKER_COMPOSE := docker-compose
 GO := go
-DOCKER_REPO := your-docker-repo
+DOCKER_REPO := https://github.com/amine-deb/agenda.git
 VERSION := latest
 
 help:

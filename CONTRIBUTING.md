@@ -14,9 +14,9 @@ Thank you for your interest in contributing! This document provides guidelines a
 ### Fork & Clone
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/agenda.git
+git clone https://github.com/amine-deb/agenda.git
 cd agenda
-git remote add upstream https://github.com/yourusername/agenda.git
+git remote add upstream https://github.com/amine-deb/agenda.git
 ```
 
 ### Setup Development Environment

@@ -1,4 +1,4 @@
-version: "3.9"
+---
 
 # ──────────────────────────────────────────────────────────────
 #  Agenda — full-stack calendar app
@@ -30,7 +30,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - agenda_net
+      - backend
 
   # ─── Memcached ──────────────────────────────────────────────
   memcached:
@@ -46,7 +46,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - agenda_net
+      - backend
 
   # ─── Go Backend API ─────────────────────────────────────────
   #  Built from ./backend/Dockerfile (linuxserver alpine base)
@@ -88,7 +88,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - agenda_net
+      - backend
 
   # ─── React Frontend + Nginx reverse-proxy ───────────────────
   #  Listens on HOST port 8077 → container port 80
@@ -105,13 +105,17 @@ services:
       backend:
         condition: service_healthy
     networks:
-      - agenda_net
+      - backend
 
 # ── Named volumes ────────────────────────────────────────────
 volumes:
   postgres_data:
 
 # ── Internal network ─────────────────────────────────────────
+#networks:
+#  agenda_net:
+#    driver: bridge
 networks:
-  agenda_net:
-    driver: bridge
+  backend:
+    name: backend
+    external: true

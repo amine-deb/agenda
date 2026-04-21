@@ -6,7 +6,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                        Client Layer                          │
+│                        Client Layer                         │
 │  ┌──────────────────────────────────────────────────────┐   │
 │  │         React SPA (Vite + Tailwind CSS)              │   │
 │  │  - Authentication (Login/Register)                   │   │
@@ -14,7 +14,7 @@
 │  │  - Event Management (CRUD)                           │   │
 │  │  - Real-time State (Zustand)                         │   │
 │  └──────────────────────────────────────────────────────┘   │
-└─────────────────────┬──────────────────────────────────────┘
+└─────────────────────┬────────────────────────────────────_──┘
                       │ HTTP/REST
          ┌────────────▼────────────┐
          │   Nginx Reverse Proxy   │
@@ -24,10 +24,10 @@
          └────────────┬────────────┘
                       │ HTTP
 ┌─────────────────────▼────────────────────────────────────────┐
-│                   Application Layer                           │
+│                   Application Layer                          │
 │  ┌──────────────────────────────────────────────────────┐    │
 │  │      Go Backend (Gin Framework)                      │    │
-│  │                                                       │    │
+│  │                                                      │    │
 │  │  Routes:                                             │    │
 │  │  ├─ POST   /auth/register                            │    │
 │  │  ├─ POST   /auth/login                               │    │
@@ -37,16 +37,16 @@
 │  │  ├─ GET    /events/{id}                              │    │
 │  │  ├─ PUT    /events/{id}                              │    │
 │  │  └─ DELETE /events/{id}                              │    │
-│  │                                                       │    │
+│  │                                                      │    │
 │  │  Middleware:                                         │    │
 │  │  ├─ JWT Authentication                               │    │
 │  │  ├─ CORS Handling                                    │    │
 │  │  ├─ Error Recovery                                   │    │
 │  │  └─ Request Logging                                  │    │
 │  └──────────────────────────────────────────────────────┘    │
-└──────┬─────────────────────────────────────────────────────┬──┘
+└──────┬─────────────────────────────────────────────────────┬─┘
        │ SQL + Cache                                         │
-       │                                                      │
+       │                                                     │
 ┌──────▼──────────────────┐                      ┌───────────▼──┐
 │   PostgreSQL Database   │                      │   Memcached  │
 │  (Port 5432)            │                      │ (Port 11211) │
@@ -233,8 +233,8 @@ EventCard Components Render
 ```
 ┌─ Registration ─────────────────┐
 │                                │
-│ User fills register form        │
-│ POST /auth/register             │
+│ User fills register form       │
+│ POST /auth/register            │
 │   ├─ Hash password (bcrypt)    │
 │   ├─ Create user record        │
 │   ├─ Generate JWT token        │
@@ -248,7 +248,7 @@ EventCard Components Render
 │                                │
 │ User enters email/password     │
 │ POST /auth/login               │
-│   ├─ Find user by email       │
+│   ├─ Find user by email        │
 │   ├─ Compare password (bcrypt) │
 │   ├─ Generate JWT token        │
 │   └─ Return {token, user}      │

@@ -26,6 +26,12 @@ banner()  { echo -e "\n${BOLD}${CYAN}══════════════�
 # ── Minimum versions ───────────────────────────────────────────────────────
 MIN_GO_MAJOR=1
 MIN_GO_MINOR=22
+
+MIN_NODE_MAJOR=18
+MIN_NPM_MAJOR=9
+NODE_INSTALL_VERSION="20.18.1"  # Latest LTS version (as of 2024)
+NODE_MAJOR_VERSION="20"
+
 GO_INSTALL_VERSION="1.22.4"   # downloaded if system Go is absent/old
 DOCKER_MIN="20.10"
 APP_PORT=8077
@@ -198,7 +204,187 @@ install_docker() {
     warn "  newgrp docker"
   fi
 }
+# ─────────────────────────────────────────────────────────────────────────────
+#  2.5 Ensure Node.js and npm (for frontend builds)
+# ─────────────────────────────────────────────────────────────────────────────
 
+install_node_npm() {
+  banner "Checking Node.js and npm"
+
+  local arch
+  case "$(uname -m)" in
+    x86_64)  arch="x64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    armv7l)  arch="armv7l" ;;
+    *)       error "Unsupported architecture: $(uname -m)" ;;
+  esac
+
+  local os_name="linux"
+  [[ "$OS" == "macos" ]] && os_name="darwin"
+
+  # Check for Node.js
+  local node_installed=false
+  local current_node=""
+  
+  if command -v node &>/dev/null; then
+    current_node="$(node --version | sed 's/v//')"
+    local major=$(echo "$current_node" | cut -d. -f1)
+    if (( major >= MIN_NODE_MAJOR )); then
+      ok "Node.js ${current_node} already installed — meets requirement (>= ${MIN_NODE_MAJOR}.0.0)"
+      node_installed=true
+    else
+      warn "Node.js ${current_node} is too old (need >= ${MIN_NODE_MAJOR})"
+    fi
+  else
+    info "Node.js not found"
+  fi
+
+  # Check for npm
+  local npm_installed=false
+  if command -v npm &>/dev/null; then
+    local current_npm="$(npm --version)"
+    local major=$(echo "$current_npm" | cut -d. -f1)
+    if (( major >= MIN_NPM_MAJOR )); then
+      ok "npm ${current_npm} already installed — meets requirement (>= ${MIN_NPM_MAJOR}.0.0)"
+      npm_installed=true
+    else
+      warn "npm ${current_npm} is too old (need >= ${MIN_NPM_MAJOR})"
+    fi
+  else
+    info "npm not found"
+  fi
+
+  # Install if needed
+  if [[ "$node_installed" == "false" ]] || [[ "$npm_installed" == "false" ]]; then
+    info "Installing Node.js ${NODE_INSTALL_VERSION} and npm..."
+    
+    case "$OS" in
+      debian|ubuntu)
+        # Use NodeSource repository for newer versions
+        curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR_VERSION}.x" | sudo -E bash -
+        sudo apt-get install -y nodejs
+        ;;
+      rhel|fedora|centos)
+        curl -fsSL "https://rpm.nodesource.com/setup_${NODE_MAJOR_VERSION}.x" | sudo bash -
+        sudo dnf install -y nodejs
+        ;;
+      alpine)
+        # Alpine has older versions, use binary instead
+        install_node_binary
+        return
+        ;;
+      macos)
+        if command -v brew &>/dev/null; then
+          brew install node@${NODE_MAJOR_VERSION}
+          brew link --overwrite node@${NODE_MAJOR_VERSION}
+        else
+          install_node_binary
+        fi
+        ;;
+      *)
+        install_node_binary
+        ;;
+    esac
+
+    # Update PATH for this session
+    export PATH="/usr/local/bin:/usr/bin:${PATH}"
+    
+    ok "Node.js $(node --version) and npm $(npm --version) installed"
+  fi
+
+  # Generate package-lock.json if missing
+  ensure_frontend_lockfile
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Fallback: Install Node.js from official binary (works on all Linux distros)
+# ─────────────────────────────────────────────────────────────────────────────
+install_node_binary() {
+  info "Installing Node.js ${NODE_INSTALL_VERSION} from official binary..."
+
+  local arch
+  case "$(uname -m)" in
+    x86_64)  arch="x64" ;;
+    aarch64|arm64) arch="arm64" ;;
+    armv7l)  arch="armv7l" ;;
+    *)       error "Unsupported architecture: $(uname -m)" ;;
+  esac
+
+  local os_name="linux"
+  [[ "$OS" == "macos" ]] && os_name="darwin"
+
+  local tarball="node-v${NODE_INSTALL_VERSION}-${os_name}-${arch}.tar.gz"
+  local url="https://nodejs.org/dist/v${NODE_INSTALL_VERSION}/${tarball}"
+  local tmp="$(mktemp -d)"
+  
+  info "Downloading ${url}"
+  if ! curl -fsSL "${url}" -o "${tmp}/${tarball}"; then
+    error "Failed to download Node.js. Please check your internet connection or try a different version."
+  fi
+  
+  info "Extracting to /usr/local/nodejs"
+  sudo rm -rf /usr/local/nodejs
+  sudo mkdir -p /usr/local/nodejs
+  sudo tar -C /usr/local/nodejs --strip-components=1 -xzf "${tmp}/${tarball}"
+  rm -rf "${tmp}"
+  
+  # Create symlinks
+  sudo ln -sf /usr/local/nodejs/bin/node /usr/local/bin/node
+  sudo ln -sf /usr/local/nodejs/bin/npm /usr/local/bin/npm
+  sudo ln -sf /usr/local/nodejs/bin/npx /usr/local/bin/npx
+  
+  # Add to PATH for this session
+  export PATH="/usr/local/nodejs/bin:${PATH}"
+  
+  # Persist to shell profiles
+  for profile in ~/.bashrc ~/.bash_profile ~/.zshrc ~/.profile; do
+    if [[ -f "$profile" ]] && ! grep -q '/usr/local/nodejs/bin' "$profile"; then
+      echo 'export PATH="/usr/local/nodejs/bin:$PATH"' >> "$profile"
+    fi
+  done
+  
+  # Verify installation
+  if command -v node &>/dev/null && command -v npm &>/dev/null; then
+    ok "Node.js $(node --version) and npm $(npm --version) installed successfully"
+  else
+    error "Node.js installation failed"
+  fi
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+#  Ensure frontend package-lock.json exists
+# ─────────────────────────────────────────────────────────────────────────────
+ensure_frontend_lockfile() {
+  if [[ -d "${PROJECT_ROOT}/frontend" ]]; then
+    if [[ ! -f "${PROJECT_ROOT}/frontend/package-lock.json" ]]; then
+      info "Generating package-lock.json for frontend..."
+      cd "${PROJECT_ROOT}/frontend"
+      
+      # Check if package.json exists
+      if [[ ! -f "package.json" ]]; then
+        warn "No package.json found in frontend directory"
+        cd "${PROJECT_ROOT}"
+        return
+      fi
+      
+      # Generate package-lock.json
+      if command -v npm &>/dev/null; then
+        npm install --package-lock-only --no-audit --no-fund 2>/dev/null || true
+        if [[ -f "package-lock.json" ]]; then
+          ok "package-lock.json generated"
+        else
+          warn "Failed to generate package-lock.json, Docker build may fail"
+        fi
+      else
+        warn "npm not available, cannot generate package-lock.json"
+      fi
+      
+      cd "${PROJECT_ROOT}"
+    else
+      ok "package-lock.json found"
+    fi
+  fi
+}
 # ─────────────────────────────────────────────────────────────────────────────
 #  4. Ensure Docker Compose (v2 plugin or standalone v1)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -246,20 +432,54 @@ build_go_binary() {
 
   cd "${PROJECT_ROOT}/backend"
 
-  # Download modules if go.sum is absent or modules are missing
-  info "Downloading Go modules…"
-  go mod download
+  # Check if go.mod exists
+  if [[ ! -f "go.mod" ]]; then
+    error "go.mod not found in ${PROJECT_ROOT}/backend"
+  fi
 
-  info "Compiling binary (CGO_ENABLED=0, static)…"
-  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  # Get the module name from go.mod
+  MODULE_NAME=$(grep "^module" go.mod | awk '{print $2}')
+  info "Module name: ${MODULE_NAME}"
+
+  # Check if there's a mismatch between module name and import paths
+  if [[ "${MODULE_NAME}" != "github.com/yourusername/agenda" ]]; then
+    warn "Module name '${MODULE_NAME}' doesn't match import paths in code"
+    warn "You may need to update imports or go.mod"
+  fi
+
+  # Remove go.sum to force fresh download
+  if [[ -f "go.sum" ]]; then
+    info "Removing existing go.sum to ensure clean download..."
+    rm -f go.sum
+  fi
+
+  # Download all dependencies
+  info "Downloading and resolving dependencies..."
+  go get -d -v ./...
+  
+  # Tidy up
+  info "Tidying module..."
+  go mod tidy -v
+
+  # Verify dependencies
+  info "Verifying dependencies..."
+  go mod verify
+
+  # Build the binary
+  info "Compiling binary (CGO_ENABLED=0, static)..."
+  if CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build \
       -ldflags="-s -w -extldflags '-static'" \
       -trimpath \
+      -v \
       -o "${PROJECT_ROOT}/backend/agenda" \
-      ./cmd/server
-
-  ok "Binary built: ${PROJECT_ROOT}/backend/agenda"
-  ls -lh "${PROJECT_ROOT}/backend/agenda"
+      ./cmd/server; then
+    
+    ok "Binary built successfully: ${PROJECT_ROOT}/backend/agenda"
+    ls -lh "${PROJECT_ROOT}/backend/agenda"
+  else
+    error "Binary build failed"
+  fi
 
   cd "${PROJECT_ROOT}"
 }
@@ -338,6 +558,9 @@ main() {
   install_go
   install_docker
   install_docker_compose   # sets COMPOSE_CMD
+  install_node_npm
+  #install_node_binary 
+  #ensure_frontend_lockfile 
   build_go_binary
   build_and_run
 }
